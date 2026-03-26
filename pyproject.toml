@@ -1,0 +1,46 @@
+[project]
+name = "rate-limiter"
+version = "1.0.0"
+description = "Production-grade Rate Limiter Service built with FastAPI and Redis"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "redis[hiredis]>=5.2.0",
+    "pydantic-settings>=2.6.0",
+    "structlog>=24.4.0",
+    "httpx>=0.27.0",
+    "prometheus-client>=0.21.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "httpx>=0.27.0",
+    "ruff>=0.8.0",
+    "fakeredis>=2.26.0",
+]
+ui = [
+    "streamlit>=1.40.0",
+    "httpx>=0.27.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]

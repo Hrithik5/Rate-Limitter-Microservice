@@ -1,0 +1,89 @@
+# ──────────────────────────────────────────────────────────
+# Docker Compose for local development
+#
+# WHY DOCKER COMPOSE?
+# - One command to start the entire stack: `docker compose up`
+# - Both the app and Redis start together with proper networking
+# - Environment variables are centralized
+# - Volume mounts enable hot-reload during development
+# ──────────────────────────────────────────────────────────
+
+services:
+  # ── Redis ────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    # WHY alpine? Redis is a simple binary — alpine keeps it tiny (~10MB)
+    ports:
+      - "6379:6379"
+    volumes:
+      # Persist Redis data across container restarts
+      - redis_data:/data
+    command: >
+      redis-server
+      --maxmemory 128mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    # maxmemory: cap memory usage (rate limit keys are small)
+    # allkeys-lru: evict least recently used keys when full
+    # appendonly: persist to disk for durability (optional for rate limiting)
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── Rate Limiter App ─────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      # Use lower limits in dev for easier testing
+      - RATE_LIMIT_DEFAULT_LIMIT=10
+      - RATE_LIMIT_DEFAULT_WINDOW_SECONDS=60
+      - RATE_LIMIT_ALGORITHM=sliding_window
+      - RATE_LIMIT_FAIL_MODE=closed
+      # Tiered rate limits
+      - RATE_LIMIT_TIER_FREE_LIMIT=10
+      - RATE_LIMIT_TIER_FREE_WINDOW=60
+      - RATE_LIMIT_TIER_PREMIUM_LIMIT=100
+      - RATE_LIMIT_TIER_PREMIUM_WINDOW=60
+      # Admin key for API key management
+      - ADMIN_API_KEY=admin-secret-key-change-me
+      - APP_ENV=development
+      - APP_DEBUG=true
+      - LOG_LEVEL=INFO
+      - LOG_FORMAT=console
+    depends_on:
+      redis:
+        condition: service_healthy
+    # WHY depends_on with condition?
+    # Ensures Redis is actually ready (not just started) before the app connects.
+    # Without this, the app might start before Redis and get connection errors.
+    restart: unless-stopped
+
+  # ── Streamlit Testing UI ─────────────────────────────────
+  # WHY a separate service?
+  # - The UI is for testing/debugging only, not part of the core service
+  # - Runs on its own port (8501) so it doesn't interfere with the API
+  # - Can be removed in production without affecting the rate limiter
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    ports:
+      - "8501:8501"
+    environment:
+      - API_BASE_URL=http://app:8000
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+    # Named volume — persists between `docker compose down` and `up`
+    # Deleted only with `docker compose down -v`
